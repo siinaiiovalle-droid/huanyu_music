@@ -237,26 +237,29 @@
       raf = requestAnimationFrame(draw);
       const w = canvas.width, h = canvas.height;
       g.clearRect(0, 0, w, h);
-      const an = window.Player.analyser;
-      if (an && window.Player.current() && window.Player.current().id === track.id && !window.Player.audio.paused) {
-        const data = new Uint8Array(an.frequencyBinCount);
-        an.getByteFrequencyData(data);
-        const bw = w / data.length;
-        for (let i = 0; i < data.length; i++) {
-          const v = data[i] / 255;
-          const bh = Math.max(2, v * h);
+      // 不做实时频谱：那需要把 <audio> 接管进 AudioContext，而 iOS 上 AudioContext
+      // 受机身静音键控制，会把手机端的声音整段掐掉。这里改用曲库自带的波形数据，
+      // 播放时按进度点亮并轻微律动，既好看又不碰音频链路。
+      const P = window.Player;
+      const a = P && P.audio;
+      const playing = !!(a && !a.paused && P.current() && P.current().id === track.id);
+      const ratio = playing && a.duration ? a.currentTime / a.duration : 0;
+      const upto = Math.round(ratio * peaks.length);
+      const bw = w / peaks.length;
+      const t = Date.now() / 200;
+      for (let i = 0; i < peaks.length; i++) {
+        const wobble = playing ? 0.1 * Math.sin(t + i * 0.55) : 0;
+        const v = Math.max(0.06, Math.min(1, peaks[i] + wobble));
+        const bh = Math.max(2, v * h);
+        if (i < upto) {
           const grad = g.createLinearGradient(0, h, 0, h - bh);
           grad.addColorStop(0, '#6ea8ff');
           grad.addColorStop(1, '#ff7aa2');
           g.fillStyle = grad;
-          g.fillRect(i * bw, h - bh, bw - 1, bh);
-        }
-      } else {
-        for (let i = 0; i < peaks.length; i++) {
-          const bh = Math.max(2, peaks[i] * h);
+        } else {
           g.fillStyle = 'rgba(110,168,255,0.35)';
-          g.fillRect((i * w) / peaks.length, h - bh, w / peaks.length - 1, bh);
         }
+        g.fillRect(i * bw, h - bh, bw - 1, bh);
       }
     };
     if (raf) cancelAnimationFrame(raf);

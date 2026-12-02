@@ -198,30 +198,22 @@
       this._emit();
     },
 
-    _ensureAnalyser() {
-      if (this.ctx) return;
-      try {
-        const AC = global.AudioContext || global.webkitAudioContext;
-        if (!AC) return;
-        this.ctx = new AC();
-        const src = this.ctx.createMediaElementSource(this.audio);
-        this.analyser = this.ctx.createAnalyser();
-        this.analyser.fftSize = 128;
-        // 注意：createMediaElementSource 会把 <audio> 的输出独占接管到 Web Audio 图中，
-        // 因此主链路必须全增益直连 destination，否则页面听不到声音。
-        src.connect(this.ctx.destination);
-        // 分析器挂旁路，供 track.js 实时频谱读取；AnalyserNode 无需连到 destination 也能取数据。
-        src.connect(this.analyser);
-      } catch (e) { this.analyser = null; }
-    },
-
+    /**
+     * 这里刻意不建立 Web Audio 链路。
+     * createMediaElementSource 会把 <audio> 的输出独占接管给 AudioContext，而 iOS 上
+     * AudioContext 的输出受机身静音键控制（原生 <audio> 播放不受影响）——静音键一开，
+     * 整站就彻底没声音。为了保证手机上有声，音频始终由 <audio> 自身播出，
+     * 可视化改用 tracks.json 里已有的 peaks 波形（见 track.js）。
+     */
     play() {
       if (this.index < 0 && this.tracks.length) this._select(0);
       if (this.index < 0) return;
-      this._ensureAnalyser();
-      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
       const p = this.audio.play();
-      if (p && p.catch) p.catch(() => { /* 浏览器可能拦截自动播放 */ });
+      if (p && p.catch) p.catch(() => {
+        // 手机浏览器常在没有用户手势时拦截播放，给出可见提示而不是静默失败
+        const el = document.getElementById('p-lyric');
+        if (el) el.textContent = '请再点一次 ▶ 开始播放';
+      });
       const t = this.current();
       if (t && !this._counted.has(t.id)) {
         this._counted.add(t.id);

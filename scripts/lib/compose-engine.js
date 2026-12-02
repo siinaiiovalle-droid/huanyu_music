@@ -13,6 +13,7 @@ const D = require('./dsp');
 const wav = require('./wav');
 const vocal = require('./vocal');
 const lyricsEngine = require('./lyrics-engine');
+const mastering = require('./mastering');
 const { computePeaks } = require('../compose-instrumental');
 
 const SR = 44100;
@@ -419,6 +420,7 @@ function loudness(mix, seq, plan, target = 0.9) {
 
 function writeOut(mix, outFile, durSec, sr = SR) {
   const chans = mix.toChannels();
+  for (const c of chans) mastering.dcBlock(c, sr);
   const keep = Math.round(durSec * sr);
   const stereo = [chans[0].subarray(0, keep), chans[1].subarray(0, keep)];
   wav.writeWav(outFile, stereo, sr);

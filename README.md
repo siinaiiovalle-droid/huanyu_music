@@ -17,6 +17,7 @@
 | 歌词 | `scripts/lib/lyrics-engine.js` 生成中英对照歌词并按字对齐到旋律时间轴——用于生成旋律骨架，不对外展示 |
 | 转 MP3 / 时长波形分析 | 系统 ffmpeg |
 | 封面 | `scripts/make-covers.js` 按种子生成 `nebula / orbit / waves` 三种风格的 1600×1600 PNG |
+| 母带处理 / 音质评分 | `scripts/lib/mastering.js`：低频清理 → 频段平衡 → 高频激励 → 立体声宽度 → 响度归一 → 饱和限幅，并给出六项打分 |
 | 数据存储 | `data/tracks.json`（纯 JSON，可平滑替换为数据库） |
 
 页面：`index`（首页）、`track`（单曲详情，含波形与逐句歌词）、`about`（关于）、`admin`（后台，默认密码 `music888`，可用环境变量 `ADMIN_PASSWORD` 覆盖）。
@@ -32,6 +33,7 @@ npm run test:api         # 接口冒烟自检
 npm run build:static     # 导出纯静态站到 dist/（配合 static-shim.js 免后端运行）
 npm run sync:pages       # 重新导出静态站并强推到 gh-pages 分支
 npm run strip-vocals     # 把曲库里的旧人声作品重制为纯器乐版（同种子重渲染，只去掉人声）
+npm run remaster         # 给已发布作品补做母带并打分（--dry 只预览、--only=id1,id2、--min=88）
 npm run covers            # 重新生成示例封面（会同步出各档缩略图）
 npm run thumbs            # 为所有封面补/重做 tiny/thumb/large 三档 JPEG（--force 全量重做）
 npm run daily:task          # 注册 / 更新 Windows 计划任务
@@ -45,6 +47,21 @@ npm run daily -- --no-push                    # 只入库，不推送
 npm run daily -- --date=2026-09-22            # 指定批次日期
 npm run daily -- --bitrate=192k               # 指定 MP3 码率
 ```
+
+## 音效基线
+
+每首作品在入库前都要过一遍母带，并按六项指标打分，**低于门槛就不发布**（默认 85 分，可用 `--min-score` 调整；不达标会换参数重做，仍不达标则记为生产失败、跳过入库）。
+
+| 指标 | 要求 | 分值 |
+| --- | --- | --- |
+| 响度 | 贴近 -15.9 dBFS | 25 |
+| 不削波 | 削波采样 0 | 20 |
+| 动态 | 波峰因数 8–16 dB | 15 |
+| 频段平衡 | 低 / 中 / 高能量贴近 0.46 / 0.40 / 0.14 | 20 |
+| 立体声宽度 | 左右相关度 0.55–0.93 | 10 |
+| 无静音段 | 静音段 0 | 10 |
+
+母带链解决的问题（都是实测出来的）：合成链会累积**直流与次声**（听不见却吃掉约两成动态、让低频发浑），先减直流再用两级 40Hz 高通清掉；合成音色高频天生偏少，用谐波激励补"空气感"而不是硬拉噪声；最后统一响度并限幅，保证 MP3 编码后不削波。评分写入 `tracks.json` 的 `audioScore`。
 
 ## 每天自动做什么
 

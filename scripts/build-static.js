@@ -30,7 +30,16 @@ function copyDir(from, to) {
     const src = path.join(from, name);
     const dst = path.join(to, name);
     if (fs.statSync(src).isDirectory()) copyDir(src, dst);
-    else fs.copyFileSync(src, dst);
+    else {
+      // 大文件优先硬链接：同卷零拷贝，不占额外磁盘空间；跨卷/不支持时回退复制
+      try {
+        if (fs.statSync(src).size > 512 * 1024) {
+          fs.linkSync(src, dst);
+          continue;
+        }
+      } catch (e) { /* 回退到复制 */ }
+      fs.copyFileSync(src, dst);
+    }
   }
 }
 
@@ -45,8 +54,14 @@ function walkHtml(dir) {
 }
 
 function main() {
-  fs.rmSync(DIST, { recursive: true, force: true });
-  fs.mkdirSync(DIST, { recursive: true });
+  // 清空 dist 内容而非删除目录本身：dist 可能是指向其他盘的目录联接，rmSync 会破坏联接
+  if (fs.existsSync(DIST)) {
+    for (const name of fs.readdirSync(DIST)) {
+      fs.rmSync(path.join(DIST, name), { recursive: true, force: true });
+    }
+  } else {
+    fs.mkdirSync(DIST, { recursive: true });
+  }
 
   copyDir(PUBLIC, DIST);
   fs.rmSync(path.join(DIST, 'admin.html'), { force: true });
